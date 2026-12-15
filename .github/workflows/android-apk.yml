@@ -8,6 +8,7 @@ on:
     paths:
       - "app/**"
       - ".github/workflows/android-apk.yml"
+      - "README.md"
 
 permissions:
   contents: write
@@ -57,12 +58,14 @@ jobs:
       - name: Create Android project
         run: flutter create --platforms=android --org com.speakmate --project-name speakmate_ai build_app
 
-      - name: Copy app source
+      - name: Copy app source and configure Android permissions
         run: |
           cp app/pubspec.yaml build_app/pubspec.yaml
           rm -rf build_app/lib
           cp -R app/lib build_app/lib
           sed -i 's/android:label="build_app"/android:label="SpeakMate AI"/' build_app/android/app/src/main/AndroidManifest.xml
+          sed -i '/<manifest /a\    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.INTERNET" />' build_app/android/app/src/main/AndroidManifest.xml
+          sed -i '/<application/i\    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>' build_app/android/app/src/main/AndroidManifest.xml
 
       - name: Install dependencies
         working-directory: build_app
