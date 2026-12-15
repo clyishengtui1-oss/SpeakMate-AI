@@ -1,0 +1,50 @@
+name: Build SpeakMate Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Create Android project
+        run: flutter create --platforms=android --org com.speakmate --project-name speakmate_ai build_app
+      - name: Copy app source
+        run: |
+          cp app/pubspec.yaml build_app/pubspec.yaml
+          rm -rf build_app/lib
+          cp -R app/lib build_app/lib
+          sed -i 's/android:label="build_app"/android:label="SpeakMate AI"/' build_app/android/app/src/main/AndroidManifest.xml
+      - name: Install dependencies
+        working-directory: build_app
+        run: flutter pub get
+      - name: Build release APK
+        working-directory: build_app
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpeakMate-AI-APK
+          path: build_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
