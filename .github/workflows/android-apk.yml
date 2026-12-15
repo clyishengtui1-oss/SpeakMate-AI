@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - "app/**"
+      - ".github/workflows/android-apk.yml"
 
 concurrency:
   group: speakmate-android-${{ github.ref }}
@@ -74,12 +75,29 @@ jobs:
         working-directory: build_app
         run: flutter pub get
 
-      - name: Build versioned release APK
+      - name: Build versioned release APK (retry transient repository errors)
         working-directory: build_app
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
-        run: flutter build apk --release --build-name="$APP_VERSION" --build-number="$BUILD_NUMBER"
+        shell: bash
+        run: |
+          set +e
+          for attempt in 1 2 3 4; do
+            echo "APK build attempt $attempt of 4"
+            flutter build apk --release --build-name="$APP_VERSION" --build-number="$BUILD_NUMBER"
+            result=$?
+            if [ "$result" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              wait_seconds=$((attempt * 30))
+              echo "Build failed (exit $result). Waiting ${wait_seconds}s before retry."
+              sleep "$wait_seconds"
+            fi
+          done
+          echo "APK build failed after 4 attempts."
+          exit "$result"
 
       - name: Rename APK
         run: cp build_app/build/app/outputs/flutter-apk/app-release.apk "$APK_NAME"
