@@ -75,6 +75,7 @@ class _HomePageState extends State<HomePage> {
   bool _listening = false;
   bool _speaking = false;
   bool _busy = false;
+  String _lastSubmittedSpeech = '';
   int _tab = 0;
 
   @override
@@ -195,7 +196,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _listen() async {
-    if (_busy || _speaking) await _tts.stop();
+    if (_busy) return;
+    if (_speaking) {
+      await _tts.stop();
+      if (mounted) setState(() => _speaking = false);
+    }
     if (!_speechReady) {
       await _initSpeech();
       if (!_speechReady) {
@@ -207,13 +212,18 @@ class _HomePageState extends State<HomePage> {
       await _speech.stop();
       return;
     }
+    _lastSubmittedSpeech = '';
     setState(() => _status = '正在聆听，请开始说英语…');
     try {
       await _speech.listen(
         onResult: (result) {
           if (!mounted) return;
-          if (result.finalResult && result.recognizedWords.trim().isNotEmpty) {
-            _input.text = result.recognizedWords.trim();
+          final recognized = result.recognizedWords.trim();
+          if (result.finalResult && recognized.isNotEmpty &&
+              recognized != _lastSubmittedSpeech && !_busy) {
+            _lastSubmittedSpeech = recognized;
+            _input.text = recognized;
+            _speech.stop();
             _send();
           }
         },
@@ -239,7 +249,7 @@ class _HomePageState extends State<HomePage> {
     });
     _jumpToBottom();
     final reply = _coachReply(text, _scenario);
-    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await Future<void>.delayed(const Duration(milliseconds: 180));
     if (!mounted) return;
     setState(() {
       _messages.add(ChatMessage(text: reply.$1, isUser: false, note: reply.$2));
