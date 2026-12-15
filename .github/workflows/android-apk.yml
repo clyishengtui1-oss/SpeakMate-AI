@@ -7,8 +7,10 @@ on:
       - main
     paths:
       - "app/**"
-      - ".github/workflows/android-apk.yml"
-      - "README.md"
+
+concurrency:
+  group: speakmate-android-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -16,6 +18,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -63,9 +66,9 @@ jobs:
           cp app/pubspec.yaml build_app/pubspec.yaml
           rm -rf build_app/lib
           cp -R app/lib build_app/lib
-          sed -i 's/android:label="build_app"/android:label="SpeakMate AI"/' build_app/android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="SpeakMate AI"/' build_app/android/app/src/main/AndroidManifest.xml
           sed -i '/<manifest /a\    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.INTERNET" />' build_app/android/app/src/main/AndroidManifest.xml
-          sed -i '/<application/i\    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>' build_app/android/app/src/main/AndroidManifest.xml
+          sed -i '/<application/i\    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>' build_app/android/app/src/main/AndroidManifest.xml
 
       - name: Install dependencies
         working-directory: build_app
