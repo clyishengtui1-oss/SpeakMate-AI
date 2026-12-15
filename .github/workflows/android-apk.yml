@@ -1,4 +1,4 @@
-name: Build SpeakMate Android APK
+name: Build and Release SpeakMate Android APK
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
       - ".github/workflows/android-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -18,33 +18,79 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Read app version
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' app/pubspec.yaml)
+          if [ -z "$VERSION" ]; then
+            echo "Could not read version from app/pubspec.yaml"
+            exit 1
+          fi
+          TAG="v$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "APK_NAME=SpeakMate-AI-$TAG.apk" >> "$GITHUB_ENV"
+
+      - name: Ensure this version has not already been released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Increase the version in app/pubspec.yaml before building another release."
+            exit 1
+          fi
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+
       - name: Create Android project
         run: flutter create --platforms=android --org com.speakmate --project-name speakmate_ai build_app
+
       - name: Copy app source
         run: |
           cp app/pubspec.yaml build_app/pubspec.yaml
           rm -rf build_app/lib
           cp -R app/lib build_app/lib
           sed -i 's/android:label="build_app"/android:label="SpeakMate AI"/' build_app/android/app/src/main/AndroidManifest.xml
+
       - name: Install dependencies
         working-directory: build_app
         run: flutter pub get
-      - name: Build release APK
+
+      - name: Build versioned release APK
         working-directory: build_app
-        run: flutter build apk --release
-      - name: Upload APK
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: flutter build apk --release --build-name="$APP_VERSION" --build-number="$BUILD_NUMBER"
+
+      - name: Rename APK
+        run: cp build_app/build/app/outputs/flutter-apk/app-release.apk "$APK_NAME"
+
+      - name: Upload temporary build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SpeakMate-AI-APK
-          path: build_app/build/app/outputs/flutter-apk/app-release.apk
+          name: SpeakMate-AI-${{ steps.version.outputs.tag }}
+          path: ${{ env.APK_NAME }}
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish permanent GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: SpeakMate AI ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: ${{ env.APK_NAME }}
